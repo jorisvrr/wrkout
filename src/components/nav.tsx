@@ -26,7 +26,7 @@ function classify(path: string): Target {
   if (/^\/templates\/[^/]+$/.test(name) || /^\/workouts\/[^/]+\/edit$/.test(name)) return { kind: 'cover' }
   if (/^\/workouts\/[^/]+$/.test(name)) return { kind: 'push', home: 'training', under: [] }
   if (name === '/settings/health/setup') return { kind: 'push', home: 'settings', under: ['/settings/health'] }
-  if (/^\/settings\/(categories|health|scores|water|access)$/.test(name)) return { kind: 'push', home: 'settings', under: [] }
+  if (/^\/settings\/(categories|health|schedule|scores|water|access)$/.test(name)) return { kind: 'push', home: 'settings', under: [] }
   return { kind: 'tab', tab: 'today' }
 }
 export function parse(path: string): Nav {

@@ -14,7 +14,7 @@
     "start": "node node_modules/next/dist/bin/next start --port 3200",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "test": "node --conditions=react-server --import tsx --test tests/unit/*.test.ts",
-    "test:db": "node --conditions=react-server --import tsx --test tests/db/*.test.ts",
+    "test:db": "node --test-force-exit --conditions=react-server --import tsx --test tests/db/*.test.ts",
     "e2e": "node node_modules/@playwright/test/cli.js test",
     "vercel-build": "node --conditions=react-server --import tsx scripts/migrate.ts --build && node node_modules/next/dist/bin/next build --webpack",
     "db:generate": "node node_modules/drizzle-kit/bin.cjs generate",

@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 test.describe.configure({ mode: 'parallel' })
 async function open(p: Page, url: string) { await p.goto(url); await expect(p.locator('#shell')).toHaveCount(1) }
 
-for (const urls of [['/', '/train', '/calendar', '/settings', '/log'], ['/settings/categories', '/settings/scores', '/settings/water', '/settings/health'], ['/settings/health/setup', '/settings/access', '/templates/new', '/log?category=none']]) {
+for (const urls of [['/', '/train', '/calendar', '/settings', '/log'], ['/settings/categories', '/settings/scores', '/settings/schedule', '/settings/water', '/settings/health'], ['/settings/health/setup', '/settings/access', '/templates/new', '/log?category=none']]) {
   test(`no sideways scroll, 44 px targets, 16 px inputs, no serious accessibility issues: ${urls.join(' ')}`, async ({ page }) => {
     for (const url of urls) {
       for (const width of [375, 402]) {

@@ -4,6 +4,7 @@ import { CalendarScreen } from './calendar-screen'
 import { EditScreen, LogChooser, LogScreen, SavedSheet } from './editor'
 import { Bars, CalendarFill, Dumbbell, Gear, Plus } from './icons'
 import { A, nav, NavProvider, TabStack, TAB_PATH, useNav, type Route, type TabId } from './nav'
+import { ScheduleScreen } from './schedule'
 import { Access, Categories, Health, HealthSetup, Scores, SettingsHome, WaterSettings } from './settings'
 import { TemplateScreen } from './template-editor'
 import { PlanSheet } from './plans'
@@ -19,7 +20,7 @@ const TABS: { id: TabId; label: string; Icon: typeof Bars; Root: () => React.Rea
   { id: 'settings', label: 'Settings', Icon: Gear, Root: SettingsHome },
 ]
 const PUSHED: Record<string, () => React.ReactNode> = {
-  '/settings/categories': Categories, '/settings/health': Health, '/settings/health/setup': HealthSetup, '/settings/scores': Scores, '/settings/water': WaterSettings, '/settings/access': Access,
+  '/settings/categories': Categories, '/settings/health': Health, '/settings/schedule': ScheduleScreen, '/settings/health/setup': HealthSetup, '/settings/scores': Scores, '/settings/water': WaterSettings, '/settings/access': Access,
 }
 function renderPushed(path: string) {
   const Page = PUSHED[path.split('?')[0]!]

@@ -239,17 +239,17 @@ function SheetBody({ title, onClose, children, detents, leading, trailing, bare,
 }
 
 /** Asks before something is lost. The destructive choice is red and never the default. */
-export function Confirm({ title, text, action, onConfirm, onCancel, cancel = 'Cancel', extra, onDismiss, afterClosing }: { title: string; text?: string; action: string; /** Runs at once, so the choice counts even if the app is closed during the animation. */ onConfirm: () => void; /** For a choice that takes away the screen this question belongs to: it runs when the question has left. */ afterClosing?: boolean; onCancel: () => void; cancel?: string; extra?: { label: string; onClick: () => void }; /** Runs when neither choice was made. */ onDismiss?: () => void }) {
+export function Confirm({ title, text, action, onConfirm, onCancel, cancel = 'Cancel', extra, onDismiss, afterClosing, calm }: { /** For a choice in which nothing is lost. */ calm?: boolean; title: string; text?: string; action: string; /** Runs at once, so the choice counts even if the app is closed during the animation. */ onConfirm: () => void; /** For a choice that takes away the screen this question belongs to: it runs when the question has left. */ afterClosing?: boolean; onCancel: () => void; cancel?: string; extra?: { label: string; onClick: () => void }; /** Runs when neither choice was made. */ onDismiss?: () => void }) {
   const chosen = useRef(false)
-  return <Sheet bare title={title} onClose={() => { onCancel(); if (!chosen.current) onDismiss?.() }}><ConfirmBody {...{ title, text, action, onConfirm, cancel, extra, afterClosing }} onChoose={() => { chosen.current = true }} /></Sheet>
+  return <Sheet bare title={title} onClose={() => { onCancel(); if (!chosen.current) onDismiss?.() }}><ConfirmBody {...{ title, text, action, onConfirm, cancel, extra, afterClosing, calm }} onChoose={() => { chosen.current = true }} /></Sheet>
 }
-function ConfirmBody({ title, text, action, onConfirm, cancel, extra, onChoose, afterClosing }: { onChoose: () => void; afterClosing?: boolean; title: string; text?: string; action: string; onConfirm: () => void; cancel: string; extra?: { label: string; onClick: () => void } }) {
+function ConfirmBody({ title, text, action, onConfirm, cancel, extra, onChoose, afterClosing, calm }: { calm?: boolean; onChoose: () => void; afterClosing?: boolean; title: string; text?: string; action: string; onConfirm: () => void; cancel: string; extra?: { label: string; onClick: () => void } }) {
   const close = useCloseSheet()
   return (
     <div className="confirm">
       <h2>{title}</h2>{text && <p>{text}</p>}
       {extra && <button type="button" className="btn primary" onClick={() => { onChoose(); close(extra.onClick) }}>{extra.label}</button>}
-      <button type="button" className="btn danger" onClick={() => { onChoose(); if (afterClosing) close(onConfirm); else { onConfirm(); close() } }}>{action}</button>
+      <button type="button" className={calm ? 'btn' : 'btn danger'} onClick={() => { onChoose(); if (afterClosing) close(onConfirm); else { onConfirm(); close() } }}>{action}</button>
       <button type="button" className="btn" onClick={() => close()}>{cancel}</button>
     </div>
   )

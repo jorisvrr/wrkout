@@ -69,6 +69,11 @@ export const settings = wrkout.table('settings', {
   lockAfterMin: integer('lock_after_min'),
   /** Set once by the fixture seed. A database is either invented or real, and the app refuses to open the wrong kind. */
   fixtures: boolean('fixtures').notNull().default(false),
+  /** Pauses the whole training schedule, for good or until a day. */
+  schedulePaused: boolean('schedule_paused').notNull().default(false),
+  scheduleResumeOn: date('schedule_resume_on', { mode: 'string' }),
+  /** How far the training schedule has been written out as planned workouts. */
+  scheduledThrough: date('scheduled_through', { mode: 'string' }),
   updatedAt: updatedAt(),
 }, (t) => [check('settings_singleton', sql`${t.id} = 1`)])
 
@@ -108,7 +113,36 @@ export const templateExercises = wrkout.table('template_exercises', {
   exerciseId: uuid('exercise_id').notNull().references(() => exercises.id),
   position: integer('position').notNull(),
   sets: integer('sets').notNull().default(3),
+  /** What to aim for. The same number twice is an exact target, null is no target. */
+  repsMin: integer('reps_min'),
+  repsMax: integer('reps_max'),
+  perSide: boolean('per_side').notNull().default(false),
 })
+
+/**
+ * What comes back every week. `training` is written out as planned workouts; `note` (work) is only shown and never
+ * becomes a workout. A change from a later day on adds a version: the last one that starts in or before a week governs it.
+ */
+export const scheduleItems = wrkout.table('schedule_items', {
+  id: uuid('id').primaryKey(),
+  seriesId: uuid('series_id').notNull(),
+  kind: text('kind', { enum: ['training', 'note'] }).notNull().default('training'),
+  /** 0 is Monday. */
+  weekday: smallint('weekday').notNull(),
+  part: text('part', { enum: ['morning', 'afternoon', 'evening'] }).notNull(),
+  position: integer('position').notNull().default(0),
+  categoryId: uuid('category_id').references(() => categories.id),
+  templateId: uuid('template_id').references(() => templates.id),
+  title: text('title').notNull(),
+  durationMin: integer('duration_min'),
+  distanceM: integer('distance_m'),
+  startsOn: date('starts_on', { mode: 'string' }).notNull(),
+  endsOn: date('ends_on', { mode: 'string' }),
+  paused: boolean('paused').notNull().default(false),
+  resumeOn: date('resume_on', { mode: 'string' }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index('schedule_series').on(t.seriesId), check('schedule_weekday', sql`${t.weekday} between 0 and 6`), check('schedule_category', sql`${t.kind} = 'note' or ${t.categoryId} is not null`)])
 
 /** What the owner intends to do. Kept apart from `workouts`, so no total, record or streak can ever count a plan by accident. */
 export const plannedWorkouts = wrkout.table('planned_workouts', {
@@ -117,10 +151,21 @@ export const plannedWorkouts = wrkout.table('planned_workouts', {
   templateId: uuid('template_id').references(() => templates.id),
   title: text('title').notNull(),
   localDate: date('local_date', { mode: 'string' }).notNull(),
+  part: text('part', { enum: ['morning', 'afternoon', 'evening'] }),
+  position: integer('position').notNull().default(0),
+  durationMin: integer('duration_min'),
+  distanceM: integer('distance_m'),
+  /** Written by the training schedule, for the week that starts on this Monday. There is one per week, wherever it is moved to. */
+  seriesId: uuid('series_id'),
+  week: date('week', { mode: 'string' }),
+  /** Changed for this session only, so changes to the schedule leave it alone. */
+  edited: boolean('edited').notNull().default(false),
+  /** Hidden while the schedule is paused. */
+  suspended: boolean('suspended').notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
   deletedAt: at('deleted_at'),
-}, (t) => [index('planned_workouts_date').on(t.localDate)])
+}, (t) => [index('planned_workouts_date').on(t.localDate), uniqueIndex('planned_workouts_week').on(t.seriesId, t.week)])
 
 export const workouts = wrkout.table('workouts', {
   id: uuid('id').primaryKey(),
@@ -159,7 +204,7 @@ export const workoutSets = wrkout.table('workout_sets', {
   workoutExerciseId: uuid('workout_exercise_id').notNull().references(() => workoutExercises.id, { onDelete: 'cascade' }),
   position: integer('position').notNull(),
   reps: integer('reps').notNull(),
-  // Null means bodyweight. Grams would be exact too, but doubles represent every plate combination (0.25 kg steps) exactly.
+  // Null means bodyweight; 0 is a placeholder for a weight that was not entered, and never a record. Grams would be exact too, but doubles represent every plate combination (0.25 kg steps) exactly.
   weightKg: doublePrecision('weight_kg'),
   warmup: boolean('warmup').notNull().default(false),
 }, (t) => [index('workout_sets_exercise').on(t.workoutExerciseId), check('reps_positive', sql`${t.reps} > 0`)])

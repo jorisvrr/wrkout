@@ -7,7 +7,7 @@ import { HttpError } from './http'
 /** Parents before children, so a restore satisfies every foreign key. Passwords, sessions and Google tokens are deliberately left out. */
 const TABLES = {
   settings: s.settings, categories: s.categories, exercises: s.exercises, templates: s.templates, templateExercises: s.templateExercises,
-  plannedWorkouts: s.plannedWorkouts, workouts: s.workouts, workoutExercises: s.workoutExercises, workoutSets: s.workoutSets, waterEntries: s.waterEntries,
+  scheduleItems: s.scheduleItems, plannedWorkouts: s.plannedWorkouts, workouts: s.workouts, workoutExercises: s.workoutExercises, workoutSets: s.workoutSets, waterEntries: s.waterEntries,
   healthDaily: s.healthDaily, healthHourly: s.healthHourly, healthHeartDay: s.healthHeartDay, sleepSessions: s.sleepSessions,
 } satisfies Record<string, Table>
 
@@ -25,7 +25,7 @@ export async function restoreAll(db: Db, dump: { app?: string; schema?: number; 
   // Passkeys are not in a backup, so a lock would come back without the Face ID that opens it.
   for (const row of dump.tables.settings ?? []) row.lockAfterMin = null
   return db.transaction(async (tx) => {
-    for (const t of [s.workouts, s.plannedWorkouts, s.waterEntries, s.healthDaily, s.sleepSessions]) {
+    for (const t of [s.workouts, s.plannedWorkouts, s.scheduleItems, s.waterEntries, s.healthDaily, s.sleepSessions]) {
       const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(t)
       if (row!.n > 0) throw new HttpError(409, 'not_empty', 'Restore needs an empty database: this one already holds records')
     }

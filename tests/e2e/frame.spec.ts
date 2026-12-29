@@ -8,7 +8,7 @@ test('a desktop browser shows the phone frame, at the path that was opened', asy
   expect(await page.locator('iframe').evaluate((e: HTMLIFrameElement) => [e.contentWindow!.innerWidth, e.contentWindow!.innerHeight])).toEqual([402, 874])
   await page.getByLabel('Preview').selectOption('iPhone 16 / 15')
   await expect.poll(() => page.locator('iframe').evaluate((e: HTMLIFrameElement) => [e.contentWindow!.innerWidth, e.contentWindow!.innerHeight])).toEqual([393, 852])
-  await app.getByRole('link', { name: 'Training' }).click()
+  await app.getByRole('link', { name: 'Training', exact: true }).click()
   await expect(page).toHaveURL(/#\/train/)
 })
 

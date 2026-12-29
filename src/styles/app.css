@@ -104,7 +104,7 @@ svg { flex: none; display: block; }
 .group:first-child { margin-top: 0; }
 .group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 4px 9px; }
 .group-head h2, .card-title { font: var(--t-title3); letter-spacing: -0.012em; }
-.group-head a, .group-head button { color: var(--accent); font: var(--t-sub); min-height: 44px; margin: -14px 0; display: inline-flex; align-items: center; }
+.group-head a, .group-head button { color: var(--accent); font: var(--t-sub); min-height: 44px; min-width: 44px; justify-content: flex-end; margin: -14px 0; display: inline-flex; align-items: center; }
 .group-foot { font: var(--t-foot); color: var(--text-2); padding: 8px var(--pad) 0; }
 .list { overflow: hidden; }
 .row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 9px var(--pad); text-align: left; transition: background-color 280ms; }
@@ -162,10 +162,16 @@ svg { flex: none; display: block; }
 textarea.input { min-height: 72px !important; resize: none; line-height: 1.4; field-sizing: content; }
 select.input { text-align-last: right; padding-right: 2px; color: var(--text-2); }
 /* A planned workout: the row opens it, the circle completes it. */
-.plan-row { padding: 0 6px 0 0; gap: 0; }
+.plan-row, .sched { padding: 0 6px 0 0; gap: 0; }
 .plan-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 9px 0 9px var(--pad); text-align: left; }
-.plan-row:has(.plan-open:active) { background: var(--fill); transition-duration: 0ms; }
-.list > .plan-row + .plan-row::before { left: 60px; }
+.plan-row:has(.plan-open:active), .sched:has(.plan-open:active) { background: var(--fill); transition-duration: 0ms; }
+.list > .plan-row + .plan-row::before, .list > .sched + .sched::before { left: 60px; }
+.row:not(.plan-row, .sched) > .plan-open { padding: 0; min-height: 44px; }
+.row:not(.plan-row, .sched) > .plan-open .row-title { white-space: normal; }
+.week-plan { margin-top: 28px; }
+/* On pause: still there to read, but clearly at rest. */
+.sched .tile, .sched .row-main, .resting .group .card { transition: opacity 260ms ease-out; }
+.sched.resting :is(.tile, .cat, .row-main), .resting .group .card { opacity: 0.45; }
 .plan-tile { position: relative; flex: none; border-radius: 9px; }
 /* The colour is a quarter strong, the symbol stays readable. */
 .plan-tile .tile { opacity: 1; background: color-mix(in srgb, var(--c) 25%, transparent) !important; color: var(--text) !important; }
@@ -344,7 +350,7 @@ select.input { text-align-last: right; padding-right: 2px; color: var(--text-2);
 .confirm { display: grid; gap: 10px; padding-top: 18px; text-align: center; }
 .confirm h2 { font: var(--t-title3); } .confirm p { color: var(--text-2); font: var(--t-sub); margin-bottom: 8px; text-wrap: balance; } .confirm h2:has(+ .btn) { margin-bottom: 8px; }
 .menu-catch { position: absolute; inset: 0; }
-.menu { position: fixed; min-width: 226px; max-width: 300px; border-radius: 24px; padding: 7px; will-change: transform; }
+.menu { position: fixed; min-width: 226px; max-width: 300px; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; border-radius: 24px; padding: 7px; will-change: transform; }
 .menu button { width: 100%; min-height: 46px; padding: 0 14px; border-radius: 17px; display: flex; align-items: center; justify-content: space-between; gap: 18px; transition: background-color 180ms; }
 .menu button:active { background: var(--fill-2); transition-duration: 0ms; }
 .menu button:disabled { opacity: 0.4; } .menu .danger { color: var(--danger); }

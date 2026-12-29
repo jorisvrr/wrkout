@@ -66,6 +66,25 @@ New widgets follow the same rules: store first, redraw from the phone, combine b
 | **Completing early counts for today**, a late one for the planned day | A workout never lies in the future |
 | **Completing adds no sets** | You can add them afterwards; WRKOUT does not guess weights |
 
+### Training schedule
+
+What repeats every week is set in Settings › Training schedule (`schedule_items`), and written out as ordinary planned workouts up to the end of next year. The calendar, the widgets and completing a workout therefore know nothing about schedules. The logic is in `src/server/schedule.ts`.
+
+| Choice | Why |
+|---|---|
+| **One plan per activity and week**, enforced by the database (`series_id`, `week`) | Nothing can be planned twice, whatever is tapped or retried |
+| **A later change adds a version** of the activity; the last version that starts in or before a week holds for that week | The weeks before the change keep their plan |
+| **Only open plans from today on are touched** | Completed and missed sessions are history |
+| **A session changed by itself is marked `edited`** | "This session only" survives later changes to the schedule |
+| **Pausing hides plans**, it does not delete them | They come back with the same identity, and days on pause are not missed |
+| **Notes such as work** are never written out as plans | They cannot be completed or counted |
+
+Marking a run as completed takes over its planned distance. The duration stays empty, because it was not measured.
+
+A weight of 0 kg stands for "not filled in yet" and never counts as a record. Bodyweight is an empty weight.
+
+A schedule can also come from a file (`{"app":"wrkout","kind":"schedule",…}`, checked by `zScheduleFile`). Adding the same file again only adds what is missing.
+
 A calendar day is drawn the same way in the app and the widgets: completed in full category colour, planned at 25%, with the date first: a soft tint of the activity behind it and a short coloured mark below. Several activities each get a mark. Days without a workout are only a date.
 
 ## Estimates and measurements

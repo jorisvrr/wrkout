@@ -35,7 +35,8 @@ export function personalRecords(sets: PerformedSet[]) {
   const firstWorkout = new Map<string, string>()
   const broken = new Map<string, PersonalRecord>()
   for (const s of sets) {
-    if (s.warmup) continue
+    // 0 kg is a placeholder: the weight was not entered, so there is nothing to compare. Bodyweight is null.
+    if (s.warmup || s.weightKg === 0) continue
     if (!firstWorkout.has(s.exerciseId)) firstWorkout.set(s.exerciseId, s.workoutId)
     const e1 = s.weightKg ? estimatedOneRepMax(s.weightKg, s.reps) : null
     const candidates: [RecordKind, number | null][] = s.weightKg ? [['weight', s.weightKg], ['e1rm', e1]] : [['reps', s.reps]]

@@ -26,6 +26,10 @@ export const Pencil = (p: P) => <I {...p}><path d="M4.5 19.5l1-4L16.2 4.8a1.9 1.
 export const Trash = (p: P) => <I {...p}><path d="M4.5 6.5h15M9.5 6V4.5h5V6M6.5 6.5l.8 12a1.6 1.6 0 0 0 1.6 1.5h6.2a1.6 1.6 0 0 0 1.6-1.5l.8-12M10.2 10.5v5.5M13.8 10.5v5.5" /></I>
 export const Sync = (p: P) => <I {...p}><path d="M19.8 11a8 8 0 0 0-14-4.2L4 8.8M4 4.5v4.3h4.3M4.2 13a8 8 0 0 0 14 4.2l1.8-2M20 19.5v-4.3h-4.3" /></I>
 export const Unlinked = (p: P) => <I {...p}><path d="M19.8 11a8 8 0 0 0-11-6.3M4.2 13a8 8 0 0 0 11 6.3M4 4l16 16" /></I>
+export const Repeat = (p: P) => <I {...p}><path d="M4.500 11.500V10a3.500 3.500 0 0 1 3.500-3.500h11M16 3.300l3.200 3.200L16 9.700M19.500 12.500V14a3.500 3.500 0 0 1-3.500 3.500H5M8 20.700l-3.200-3.200L8 14.300" /></I>
+export const Pause = (p: P) => <I strokeWidth={2.6} {...p}><path d="M8.500 5.500v13M15.500 5.500v13" /></I>
+export const Play = (p: P) => <F {...p}><path d="M8 4.800c0-.9 1-1.400 1.700-1l9.600 7.200c.6.500.6 1.500 0 2l-9.600 7.200c-.7.400-1.700-.1-1.700-1Z" /></F>
+export const Note = (p: P) => <I {...p}><path d="M5 6.500h14M5 12h14M5 17.500h8" /></I>
 export const Warning = (p: P) => <I {...p}><path d="M12 4.2 3.2 19.3h17.6L12 4.2ZM12 10v4.2M12 16.9v.1" /></I>
 
 /* Content */

@@ -5,26 +5,29 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { api, ApiError, kg, newId } from '@/lib/api'
 import { addDays, formatDayMonth, relativeDay } from '@/lib/dates'
 import { attachDrag, project, spring } from '@/lib/motion'
+import { repsText, targetText, type Target } from '@/lib/schedule'
 import type { PersonalRecord } from '@/lib/training'
+import type { PlanDetail } from '@/server/plans'
 import type { Category, Template, Workout, WorkoutInput } from '@/server/training'
 import { CategoryTile, inkOn, useColors } from './calendar'
 import { ExercisePicker } from './exercise-picker'
 import { Check, Clock, Down, More, Next, Plus, Trash, Up, Warning } from './icons'
 import { nav } from './nav'
-import { PlanChoices } from './plans'
+import { details, PlanChoices } from './plans'
 import { usePrefill, type Prefill } from './train'
 import { Confirm, Field, GlassButton, Group, Loaded, Menu, Screen, Segmented, Sheet, SheetLink, useToast, type MenuItem } from './ui'
 import { setText } from './workout'
 
 type SetDraft = { key: string; weight: string; reps: string; warmup: boolean }
-type Draft = { id: string; version: number | null; categoryId: string; templateId: string | null; planId?: string | null; title: string; date: string; duration: string; distance: string; notes: string; exercises: { key: string; name: string; sets: SetDraft[] }[] }
+type Draft = { id: string; version: number | null; categoryId: string; templateId: string | null; planId?: string | null; title: string; date: string; duration: string; distance: string; notes: string; exercises: { key: string; name: string; sets: SetDraft[]; aim?: Target }[] }
 
 const DRAFT_KEY = 'wrkout.draft'
 const decimal = (s: string) => { const n = Number(s.trim().replace(',', '.')); return s.trim() === '' || !Number.isFinite(n) ? null : n }
-const blank = (): SetDraft => ({ key: newId(), weight: '', reps: '', warmup: false })
-const toDraft = (s: { reps: number; weightKg: number | null; warmup: boolean }): SetDraft => ({ key: newId(), weight: s.weightKg ? kg(s.weightKg) : '', reps: String(s.reps), warmup: s.warmup })
+/** 0 kg stands in until the real weight is known. Empty means bodyweight. */
+const blank = (): SetDraft => ({ key: newId(), weight: '0', reps: '', warmup: false })
+const toDraft = (s: { reps: number; weightKg: number | null; warmup: boolean }): SetDraft => ({ key: newId(), weight: s.weightKg === null ? '' : kg(s.weightKg), reps: String(s.reps), warmup: s.warmup })
 
-const startingSets = (t: Template, last: Prefill['last']) => t.exercises.map((e) => ({ key: newId(), name: e.name, sets: last[e.name.toLowerCase()]?.sets.map(toDraft) ?? Array.from({ length: e.sets }, blank) }))
+const startingSets = (t: Template, last: Prefill['last']) => t.exercises.map((e) => ({ key: newId(), name: e.name, aim: { sets: e.sets, repsMin: e.repsMin, repsMax: e.repsMax, perSide: e.perSide }, sets: last[e.name.toLowerCase()]?.sets.map(toDraft) ?? Array.from({ length: e.sets }, blank) }))
 function newDraft(d: Prefill, opts: { template?: string; category?: string; date?: string; plan?: string }): Draft | null {
   const chosen = opts.plan ? d.plans.find((p) => p.id === opts.plan) : undefined
   if (opts.plan && !chosen) return null
@@ -36,7 +39,7 @@ function newDraft(d: Prefill, opts: { template?: string; category?: string; date
   const plan = chosen ?? d.plans.find((p) => p.localDate === date && p.categoryId === cat.id && p.templateId === (template?.id ?? null))
   return {
     id: newId(), version: null, categoryId: cat.id, templateId: template?.id ?? null, planId: plan?.id ?? null, title: plan?.title ?? template?.name ?? cat.name,
-    date, duration: '', distance: '', notes: '',
+    date, duration: plan?.durationMin ? String(plan.durationMin) : '', distance: plan?.distanceM ? kg(plan.distanceM / 1000) : '', notes: '',
     exercises: template ? startingSets(template, d.last) : [],
   }
 }
@@ -71,7 +74,7 @@ function Choices({ d, date }: { d: Prefill; date: string | null }) {
   return (
     <>
       {draft && <div className="card list">{item('/log?resume=1', cats.get(draft.categoryId), `Continue ${draft.title}`, `Unfinished, from ${relativeDay(draft.date, d.today, true)}`)}</div>}
-      {planned.length > 0 && <Group title={day === d.today ? 'Planned today' : 'Planned that day'}>{planned.map((p) => item(`/log?plan=${p.id}`, cats.get(p.categoryId), p.title, d.templates.find((t) => t.id === p.templateId) ? 'With your last weights filled in' : 'Duration and distance'))}</Group>}
+      {planned.length > 0 && <Group title={day === d.today ? 'Planned today' : 'Planned that day'}>{planned.map((p) => item(`/log?plan=${p.id}`, cats.get(p.categoryId), p.title, details(p) || (d.templates.find((t) => t.id === p.templateId) ? 'With your last weights filled in' : 'Duration and distance')))}</Group>}
       {d.templates.length > 0 && <Group title="Templates">{d.templates.map((t) => item(`/log?template=${t.id}${extra}`, cats.get(t.categoryId), t.name, t.lastUsed ? `Last done ${relativeDay(t.lastUsed, d.today, true)}` : `${t.exercises.length} exercises`))}</Group>}
       <Group title="Activities">{d.categories.filter((c) => !c.deleted).map((c) => item(`/log?category=${c.id}${extra}`, c, c.name, c.mode === 'sets' ? 'Without a template' : 'Duration and distance'))}</Group>
     </>
@@ -83,8 +86,11 @@ type Options = { template: string | null; category: string | null; date: string 
 const Waiting = ({ title }: { title: string }) => <Screen title={title} tabbed={false} leading={<GlassButton className="text" onClick={() => nav.back()}>Cancel</GlassButton>}>{null}</Screen>
 export function LogScreen(opts: Options) {
   const query = usePrefill()
+  // The coming weeks are at hand. A session further away is fetched by itself.
+  const far = useQuery({ queryKey: ['plan', opts.plan], queryFn: () => api<PlanDetail>(`/plans/${opts.plan}`), enabled: Boolean(opts.plan && query.data && !query.data.plans.some((p) => p.id === opts.plan)) })
   if (query.isError) return <Screen title="Log workout" tabbed={false} leading={<GlassButton className="text" onClick={() => nav.back()}>Cancel</GlassButton>}><Loaded query={query}>{() => null}</Loaded></Screen>
-  return query.data ? <Log d={query.data} opts={opts} /> : <Waiting title="Log workout" />
+  if (!query.data || far.isPending && far.fetchStatus !== 'idle') return <Waiting title="Log workout" />
+  return <Log d={far.data?.state === 'open' ? { ...query.data, plans: [...query.data.plans, { ...far.data, at: '' }] } : query.data} opts={opts} />
 }
 function Log({ d, opts }: { d: Prefill; opts: Options }) {
   const [saved, setSaved] = useState(savedDraft), [resume, setResume] = useState(opts.resume)
@@ -214,10 +220,12 @@ function Editor({ d, initial, resumed = false }: { d: Prefill; initial: Draft; /
             {draft.exercises.map((e, i) => {
               const last = d.last[e.name.toLowerCase()]
               let n = 0
-              const items: MenuItem[] = [{ label: 'Move up', icon: <Up size={19} />, disabled: i === 0, onClick: () => move(i, -1) }, { label: 'Move down', icon: <Down size={19} />, disabled: i === draft.exercises.length - 1, onClick: () => move(i, 1) }, 'divider', { label: 'Remove exercise', icon: <Trash size={19} />, danger: true, onClick: () => removeExercise(i) }]
+              const body = e.sets.every((s) => !s.weight.trim())
+              const items: MenuItem[] = [{ label: 'Bodyweight', checked: body, onClick: () => patchExercise(e.key, (sets) => sets.map((s) => ({ ...s, weight: body ? '0' : '' }))) }, 'divider', { label: 'Move up', icon: <Up size={19} />, disabled: i === 0, onClick: () => move(i, -1) }, { label: 'Move down', icon: <Down size={19} />, disabled: i === draft.exercises.length - 1, onClick: () => move(i, 1) }, 'divider', { label: 'Remove exercise', icon: <Trash size={19} />, danger: true, onClick: () => removeExercise(i) }]
               return (
                 <section className={`exercise${initial.exercises.includes(e) ? '' : ' enter'}`} style={i === 0 ? { marginTop: 0 } : undefined} key={e.key} aria-label={e.name}>
                   <div className="exercise-head"><h2>{e.name}</h2><Menu label={`${e.name} options`} items={items}><More size={20} /></Menu></div>
+                  {e.aim && e.aim.repsMin !== null && <p className="exercise-last num">Aim for {targetText(e.aim)}</p>}
                   {last && !editing && <p className="exercise-last num">{relativeDay(last.localDate, d.today)}: {last.sets.filter((s) => !s.warmup).map(setText).join(', ')}</p>}
                   <div className="set-grid head" aria-hidden><span>Set</span><span>kg</span><span>Reps</span></div>
                   {e.sets.map((s) => {
@@ -225,8 +233,8 @@ function Editor({ d, initial, resumed = false }: { d: Prefill; initial: Draft; /
                     return (
                       <SwipeAway key={s.key} label="Delete" onDelete={remove}>
                         <Menu className={`set-no num${s.warmup ? ' warm' : ''}`} label={`${e.name}, ${s.warmup ? 'warm-up set' : `set ${label}`}, options`} items={[{ label: 'Warm-up set', checked: s.warmup, onClick: () => patchSet(e.key, s.key, { warmup: !s.warmup }) }, 'divider', { label: 'Remove set', icon: <Trash size={19} />, danger: true, onClick: remove }]}>{label}</Menu>
-                        <span className={`cellfield${error.startsWith(e.name) && s.weight && !s.reps ? ' bad' : ''}`}><input inputMode="decimal" enterKeyHint="next" autoComplete="off" placeholder="–" aria-label={`${e.name}, set ${label}, weight in kilograms`} value={s.weight} onFocus={(x) => x.target.select()} onKeyDown={next} onChange={(x) => patchSet(e.key, s.key, { weight: x.target.value.replace(/[^\d.,]/g, '').slice(0, 7) })} /></span>
-                        <span className={`cellfield${error.startsWith(e.name) && s.weight && !s.reps ? ' bad' : ''}`}><input inputMode="numeric" enterKeyHint="next" autoComplete="off" placeholder="–" aria-label={`${e.name}, set ${label}, reps`} value={s.reps} onFocus={(x) => x.target.select()} onKeyDown={next} onChange={(x) => patchSet(e.key, s.key, { reps: x.target.value.replace(/\D/g, '').slice(0, 4) })} /></span>
+                        <span className={`cellfield${error.startsWith(e.name) && Number(s.weight.replace(',', '.')) > 0 && !s.reps ? ' bad' : ''}`}><input inputMode="decimal" enterKeyHint="next" autoComplete="off" placeholder="–" aria-label={`${e.name}, set ${label}, weight in kilograms`} value={s.weight} onFocus={(x) => x.target.select()} onKeyDown={next} onChange={(x) => patchSet(e.key, s.key, { weight: x.target.value.replace(/[^\d.,]/g, '').slice(0, 7) })} /></span>
+                        <span className={`cellfield${error.startsWith(e.name) && Number(s.weight.replace(',', '.')) > 0 && !s.reps ? ' bad' : ''}`}><input inputMode="numeric" enterKeyHint="next" autoComplete="off" placeholder={(e.aim && repsText(e.aim)) || '–'} aria-label={`${e.name}, set ${label}, reps`} value={s.reps} onFocus={(x) => x.target.select()} onKeyDown={next} onChange={(x) => patchSet(e.key, s.key, { reps: x.target.value.replace(/\D/g, '').slice(0, 4) })} /></span>
                       </SwipeAway>
                     )
                   })}
@@ -235,7 +243,7 @@ function Editor({ d, initial, resumed = false }: { d: Prefill; initial: Draft; /
               )
             })}
             <button type="button" className="btn" style={{ marginTop: draft.exercises.length ? 12 : 0 }} onClick={() => setPicking(true)}><Plus size={20} />Add exercise</button>
-            {draft.exercises.length > 0 && <p className="group-foot" style={{ marginBottom: 24 }}>Tap a set number to mark a warm-up or remove the set. Sets without reps are not saved.</p>}
+            {draft.exercises.length > 0 && <p className="group-foot" style={{ marginBottom: 24 }}>Tap a set number to mark a warm-up or remove the set. Sets without reps are not saved. 0 kg means the weight is not filled in yet, so it never counts as a record. Leave the weight empty for bodyweight.</p>}
             {details}
           </>
         )}

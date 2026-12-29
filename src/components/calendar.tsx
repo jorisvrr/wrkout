@@ -1,5 +1,6 @@
 'use client'
 import { memo, useMemo } from 'react'
+import { km, minutes } from '@/lib/api'
 import { addDays, endOfMonth, formatDay, formatMonthName, range, startOfWeek, weekday, type Day } from '@/lib/dates'
 import type { Plan } from '@/server/plans'
 import type { CalendarEntry, Category } from '@/server/training'
@@ -7,12 +8,12 @@ import { Dumbbell, Stopwatch } from './icons'
 import { Tile } from './ui'
 
 /** One mark in the calendar. A plan and the workout that completes it share a key, so the mark stays and only its colour fills in. */
-export type Mark = { key: string; localDate: Day; categoryId: string; title: string; planned: boolean; at: string }
+export type Mark = { key: string; localDate: Day; categoryId: string; title: string; planned: boolean; at: string; /** Planned distance or duration. */ detail?: string }
 export type ByDay = Map<Day, Mark[]>
 export function useByDay(entries: CalendarEntry[], plans: Plan[]): ByDay {
   return useMemo(() => {
     const m: ByDay = new Map()
-    const marks: Mark[] = [...entries.map((e) => ({ ...e, key: e.planId ?? e.id, planned: false })), ...plans.map((p) => ({ ...p, key: p.id, planned: true }))]
+    const marks: Mark[] = [...entries.map((e) => ({ ...e, key: e.planId ?? e.id, planned: false })), ...plans.map((p) => ({ ...p, key: p.id, planned: true, detail: p.distanceM ? km(p.distanceM) : p.durationMin ? minutes(p.durationMin) : undefined }))]
     for (const e of marks.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))) m.set(e.localDate, [...(m.get(e.localDate) ?? []), e])
     return m
   }, [entries, plans])
@@ -35,7 +36,7 @@ export { Tile }
 export function describe(day: Day, list: Mark[] | undefined, today: Day, cats: Cats) {
   const names = (planned: boolean) => list?.filter((e) => e.planned === planned).map((e) => cats.get(e.categoryId)?.name ?? 'Activity').join(', ')
   const done = names(false), planned = names(true)
-  const parts = [formatDay(day), day === today && 'today', done, planned && `planned: ${planned}`, !done && !planned && (day > today ? 'nothing planned' : 'rest day')]
+  const parts = [formatDay(day), day === today && 'today', done, planned && `planned: ${planned}`, !done && !planned && (day > today ? 'nothing planned' : 'nothing logged')]
   return parts.filter(Boolean).join(', ')
 }
 

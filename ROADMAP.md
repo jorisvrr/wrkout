@@ -18,7 +18,6 @@ Built: the web app, workout planning, and four widgets (Water, Steps, Condition,
 ## Later
 
 - [ ] Reading and logging offline in the web app (the widgets already work offline)
-- [ ] Repeating plans, such as Push every Monday
 - [ ] Target strain for the day, based on recovery
 - [ ] Light appearance (tokens are prepared, switched off)
 - [ ] Automatic backups outside the server

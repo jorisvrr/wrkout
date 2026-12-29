@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, asc, count, desc, eq, gte, inArray, isNull, lte, max, ne, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
-import { categories, exercises, plannedWorkouts, settings, templateExercises, templates, waterEntries, workoutExercises, workouts, workoutSets } from '@/db/schema'
+import { categories, exercises, plannedWorkouts, scheduleItems, settings, templateExercises, templates, waterEntries, workoutExercises, workouts, workoutSets } from '@/db/schema'
 import type { Db } from '@/db/client'
 import { addDays, isDay, startOfWeek, today, type Day } from '@/lib/dates'
 import { longestWeeklyStreak, personalRecords, weeklyStreak, type PerformedSet } from '@/lib/training'
@@ -68,9 +68,11 @@ export async function deleteCategory(db: Db, id: string, moveTo: string | null) 
       await tx.update(workouts).set({ categoryId: moveTo, updatedAt: new Date(), version: sql`${workouts.version} + 1` }).where(eq(workouts.categoryId, id))
       await tx.update(templates).set({ categoryId: moveTo, updatedAt: new Date() }).where(eq(templates.categoryId, id))
       await tx.update(plannedWorkouts).set({ categoryId: moveTo, updatedAt: new Date() }).where(eq(plannedWorkouts.categoryId, id))
+      await tx.update(scheduleItems).set({ categoryId: moveTo, updatedAt: new Date() }).where(eq(scheduleItems.categoryId, id))
     } else {
       await tx.update(templates).set({ deletedAt: new Date() }).where(and(eq(templates.categoryId, id), isNull(templates.deletedAt)))
       await tx.update(plannedWorkouts).set({ deletedAt: new Date() }).where(and(eq(plannedWorkouts.categoryId, id), isNull(plannedWorkouts.deletedAt)))
+      await tx.delete(scheduleItems).where(eq(scheduleItems.categoryId, id))
     }
     await tx.update(categories).set({ deletedAt: new Date() }).where(eq(categories.id, id))
   })
@@ -94,13 +96,16 @@ async function resolveExercises(tx: Tx, names: string[]) {
 export const zTemplate = z.object({
   name: zName(40),
   categoryId: z.uuid(),
-  exercises: z.array(z.object({ name: zName(), sets: z.int().min(1).max(20) })).max(40),
+  exercises: z.array(z.object({
+    name: zName(), sets: z.int().min(1).max(20),
+    repsMin: z.int().min(1).max(100).nullable().default(null), repsMax: z.int().min(1).max(100).nullable().default(null), perSide: z.boolean().default(false),
+  }).refine((e) => (e.repsMin === null) === (e.repsMax === null) && (e.repsMin ?? 0) <= (e.repsMax ?? 0), 'Check the reps to aim for')).max(40),
 })
 
 export async function listTemplates(db: Tx) {
   const [rows, items, used] = await Promise.all([
     db.select({ id: templates.id, name: templates.name, categoryId: templates.categoryId }).from(templates).where(isNull(templates.deletedAt)).orderBy(asc(templates.position), asc(templates.createdAt)),
-    db.select({ templateId: templateExercises.templateId, exerciseId: templateExercises.exerciseId, name: exercises.name, sets: templateExercises.sets })
+    db.select({ templateId: templateExercises.templateId, exerciseId: templateExercises.exerciseId, name: exercises.name, sets: templateExercises.sets, repsMin: templateExercises.repsMin, repsMax: templateExercises.repsMax, perSide: templateExercises.perSide })
       .from(templateExercises).innerJoin(exercises, eq(exercises.id, templateExercises.exerciseId)).orderBy(asc(templateExercises.position)),
     db.select({ templateId: workouts.templateId, last: max(workouts.localDate) }).from(workouts).where(isNull(workouts.deletedAt)).groupBy(workouts.templateId),
   ])
@@ -112,27 +117,32 @@ export async function listTemplates(db: Tx) {
 }
 export type Template = Awaited<ReturnType<typeof listTemplates>>[number]
 
-export async function saveTemplate(db: Db, id: string | null, input: z.infer<typeof zTemplate>) {
-  return db.transaction(async (tx) => {
-    let templateId = id
-    if (templateId) {
-      const [row] = await tx.update(templates).set({ name: input.name, categoryId: input.categoryId, updatedAt: new Date() }).where(and(eq(templates.id, templateId), isNull(templates.deletedAt))).returning({ id: templates.id })
-      if (!row) throw notFound('Template')
-      await tx.delete(templateExercises).where(eq(templateExercises.templateId, templateId))
-    } else {
-      const [last] = await tx.select({ p: max(templates.position) }).from(templates)
-      const [row] = await tx.insert(templates).values({ name: input.name, categoryId: input.categoryId, position: (last?.p ?? -1) + 1 }).returning({ id: templates.id })
-      templateId = row!.id
-    }
-    const ids = await resolveExercises(tx, input.exercises.map((e) => e.name))
-    if (input.exercises.length) await tx.insert(templateExercises).values(input.exercises.map((e, position) => ({ templateId: templateId!, exerciseId: ids.get(e.name.toLowerCase())!, position, sets: e.sets })))
-    return { id: templateId }
-  })
+export const saveTemplate = (db: Db, id: string | null, input: z.infer<typeof zTemplate>) => db.transaction((tx) => writeTemplate(tx, id, input))
+export async function writeTemplate(tx: Tx, id: string | null, input: z.infer<typeof zTemplate>) {
+  let templateId = id
+  if (templateId) {
+    const [old] = await tx.select({ name: templates.name }).from(templates).where(and(eq(templates.id, templateId), isNull(templates.deletedAt))).for('update')
+    if (!old) throw notFound('Template')
+    await tx.update(templates).set({ name: input.name, categoryId: input.categoryId, updatedAt: new Date() }).where(eq(templates.id, templateId))
+    // What is planned with this template follows its name, unless it was given a name of its own.
+    const now = today((await getSettings(tx)).timezone), changes = { title: input.name, updatedAt: new Date() }
+    await tx.update(scheduleItems).set(changes).where(and(eq(scheduleItems.templateId, templateId), eq(scheduleItems.title, old.name)))
+    await tx.update(plannedWorkouts).set(changes).where(and(eq(plannedWorkouts.templateId, templateId), eq(plannedWorkouts.title, old.name), gte(plannedWorkouts.localDate, now)))
+    await tx.delete(templateExercises).where(eq(templateExercises.templateId, templateId))
+  } else {
+    const [last] = await tx.select({ p: max(templates.position) }).from(templates)
+    const [row] = await tx.insert(templates).values({ name: input.name, categoryId: input.categoryId, position: (last?.p ?? -1) + 1 }).returning({ id: templates.id })
+    templateId = row!.id
+  }
+  const ids = await resolveExercises(tx, input.exercises.map((e) => e.name))
+  if (input.exercises.length) await tx.insert(templateExercises).values(input.exercises.map(({ name, ...e }, position) => ({ ...e, templateId: templateId!, exerciseId: ids.get(name.toLowerCase())!, position })))
+  return { id: templateId }
 }
 
 export async function deleteTemplate(db: Db, id: string) {
   const [row] = await db.update(templates).set({ deletedAt: new Date() }).where(and(eq(templates.id, id), isNull(templates.deletedAt))).returning({ id: templates.id })
   if (!row) throw notFound('Template')
+  await db.update(scheduleItems).set({ templateId: null }).where(eq(scheduleItems.templateId, id))
 }
 
 /* ── Workouts ───────────────────────────────────────────────────── */
@@ -199,10 +209,15 @@ export async function getWorkout(db: Tx, id: string) {
   return { ...workout!, records: broken.filter((r) => r.workoutId === id) }
 }
 
+/** Where a plan stands in its day: at its time of day, or else at the moment it was made. */
+const PLAN_AT = sql`case when ${plannedWorkouts.part} is null then null else to_char(${plannedWorkouts.localDate}, 'YYYYMMDD') || case ${plannedWorkouts.part} when 'morning' then '07' when 'afternoon' then '14' else '19' end || lpad(${plannedWorkouts.position}::text, 10, '0') end`
+export const planStamp = sql<string>`coalesce(${PLAN_AT}, ${stamp(sql`${plannedWorkouts.createdAt}`)})`
+const workoutStamp = sql<string>`coalesce(${PLAN_AT}, ${stamp(sql`coalesce(${plannedWorkouts.createdAt}, ${workouts.createdAt})`)})`
+
 /** Completed workouts only. A workout that came from a plan keeps the plan's place in the day, so its segment does not jump when it is completed. */
 export async function calendar(db: Tx, from: Day, to: Day) {
-  return db.select({ id: workouts.id, localDate: workouts.localDate, categoryId: workouts.categoryId, title: workouts.title, planId: workouts.planId, at: stamp(sql`coalesce(${plannedWorkouts.createdAt}, ${workouts.createdAt})`) })
-    .from(workouts).leftJoin(plannedWorkouts, eq(plannedWorkouts.id, workouts.planId)).where(and(live, gte(workouts.localDate, from), lte(workouts.localDate, to))).orderBy(asc(workouts.localDate), asc(sql`coalesce(${plannedWorkouts.createdAt}, ${workouts.createdAt})`))
+  return db.select({ id: workouts.id, localDate: workouts.localDate, categoryId: workouts.categoryId, title: workouts.title, planId: workouts.planId, at: workoutStamp })
+    .from(workouts).leftJoin(plannedWorkouts, eq(plannedWorkouts.id, workouts.planId)).where(and(live, gte(workouts.localDate, from), lte(workouts.localDate, to))).orderBy(asc(workouts.localDate), asc(workoutStamp))
 }
 export type CalendarEntry = Awaited<ReturnType<typeof calendar>>[number]
 
@@ -227,7 +242,7 @@ async function writeExercises(tx: Tx, workoutId: string, list: z.infer<typeof zW
   const ids = await resolveExercises(tx, list.map((e) => e.name))
   const rows = await tx.insert(workoutExercises).values(list.map((e, position) => ({ workoutId, exerciseId: ids.get(e.name.toLowerCase())!, position }))).returning({ id: workoutExercises.id, position: workoutExercises.position })
   const idAt = new Map(rows.map((r) => [r.position, r.id]))
-  await tx.insert(workoutSets).values(list.flatMap((e, i) => e.sets.map((s, position) => ({ ...s, weightKg: s.weightKg || null, position, workoutExerciseId: idAt.get(i)! }))))
+  await tx.insert(workoutSets).values(list.flatMap((e, i) => e.sets.map((s, position) => ({ ...s, position, workoutExerciseId: idAt.get(i)! }))))
 }
 
 /** The client chooses the id, so a retried save on a bad gym connection returns the same workout instead of a second one. */

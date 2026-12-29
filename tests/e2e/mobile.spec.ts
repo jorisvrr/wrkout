@@ -20,6 +20,8 @@ test('log a template workout, reopen it prefilled, edit, delete and undo', async
   await page.getByRole('button', { name: 'Add exercise' }).click()
   await page.getByLabel('Name of the exercise').fill('Hip Thrust')
   await page.getByRole('button', { name: 'Create “Hip Thrust”' }).click()
+  await expect(page.getByLabel('Hip Thrust, set 1, weight in kilograms')).toHaveValue('0')
+  await page.getByRole('button', { name: 'Hip Thrust options' }).click(); await page.getByRole('menuitemcheckbox', { name: 'Bodyweight' }).click()
   await page.getByLabel('Hip Thrust, set 1, reps').fill('12')
   await save(page)
   await page.getByRole('button', { name: 'View' }).click()
@@ -27,7 +29,7 @@ test('log a template workout, reopen it prefilled, edit, delete and undo', async
   await expect(page.getByText('12 reps')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Romanian Deadlift' })).toHaveCount(0) // left empty, so not saved
 
-  await nav(page).getByRole('link', { name: 'Training' }).click()
+  await nav(page).getByRole('link', { name: 'Training', exact: true }).click()
   await page.getByRole('link', { name: 'Log Legs' }).click()
   await expect(page.getByLabel('Squat, set 1, weight in kilograms')).toHaveValue('102.5')
   await page.getByLabel('Squat, set 1, weight in kilograms').fill('110')
@@ -62,7 +64,7 @@ test('an unfinished log survives closing the app', async ({ page }) => {
   await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: 'Keep for later' }).click()
   // Starting something else must not silently throw the unfinished one away.
-  await page.getByRole('link', { name: 'Training' }).click()
+  await page.getByRole('link', { name: 'Training', exact: true }).click()
   await page.getByRole('link', { name: 'Log Pull' }).click()
   await expect(page.getByRole('dialog', { name: 'You have an unfinished Push workout' })).toBeVisible()
   await page.getByRole('button', { name: 'Continue it' }).click()
@@ -182,7 +184,7 @@ test('navigation: tabs keep their place, swipe back, browser back, reload', asyn
   await open(page, '/settings')
   await page.getByRole('link', { name: 'Water amounts' }).click()
   await expect(page).toHaveURL('/settings/water')
-  await nav(page).getByRole('link', { name: 'Training' }).click()
+  await nav(page).getByRole('link', { name: 'Training', exact: true }).click()
   await expect(page).toHaveURL('/train')
   await nav(page).getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByRole('heading', { name: 'Water amounts' })).toBeVisible() // the pushed screen is still there

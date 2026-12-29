@@ -5,7 +5,7 @@ const dialog = (p: Page, name: string) => p.getByRole('dialog', { name })
 async function plan(p: Page, what: string, date?: string) {
   await p.getByRole('button', { name: 'Log a workout', exact: true }).click()
   await p.getByRole('dialog').getByRole('button', { name: 'Plan', exact: true }).click()
-  if (date) await dialog(p, 'Add a workout').getByLabel('Day').fill(date)
+  if (date) await dialog(p, 'Add a workout').getByLabel('Day', { exact: true }).fill(date)
   await p.getByRole('button', { name: `Plan ${what}`, exact: true }).click()
   await expect(p.getByText(new RegExp(`${what} planned`))).toBeVisible()
   await expect(p.getByRole('dialog')).toHaveCount(0)
@@ -26,7 +26,7 @@ test('plan, reschedule, complete from Today and undo', async ({ page }) => {
   await page.getByRole('button', { name: 'Tennis, planned tomorrow' }).click()
   await dialog(page, 'Planned workout').getByLabel('Name').fill('Doubles')
   await dialog(page, 'Planned workout').getByLabel('Name').press('Enter')
-  await dialog(page, 'Planned workout').getByLabel('Day').fill(now)
+  await dialog(page, 'Planned workout').getByLabel('Day', { exact: true }).fill(now)
   await expect(dialog(page, 'Planned workout').getByText('Today', { exact: true })).toBeVisible()
   await dialog(page, 'Planned workout').getByRole('button', { name: 'Close', exact: true }).click()
 

@@ -6,10 +6,11 @@ import { lockStore } from '@/lib/lock'
 import { addPasskey, canUseFaceId, faceName } from '@/lib/passkey'
 import { addDays, formatDay, formatDayMonth, type Day } from '@/lib/dates'
 import { formatMinutes, maxHeartRate } from '@/lib/scores'
+import type { Schedule } from '@/server/schedule'
 import type { TodayView } from '@/server/today'
 import type { Category, Settings } from '@/server/training'
 import { CategoryTile } from './calendar'
-import { Book, Check, Close, Drop, Globe, Lock, Plus, Pulse, Share, Sync, Tag, Unlinked, Warning, Trash } from './icons'
+import { Book, Check, Close, Drop, Globe, Lock, Plus, Pulse, Repeat, Share, Sync, Tag, Unlinked, Warning, Trash } from './icons'
 import { nav } from './nav'
 import { Confirm, Field, GlassButton, Group, Loaded, Menu, Row, Screen, Segmented, Sheet, Stepper, Switch, Tile, useCloseSheet, useToast } from './ui'
 
@@ -29,12 +30,14 @@ function useSave(message = 'Saved') {
 export function SettingsHome() {
   const s = useSettings(), c = useCategories(), h = useHealth(), save = useSave('Time zone changed')
   const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
-  const live = c.data?.filter((x) => !x.deleted)
+  const live = c.data?.filter((x) => !x.deleted), week = useQuery({ queryKey: ['schedule'], queryFn: () => api<Schedule>('/schedule') }).data
+  const activities = new Set(week?.items.filter((i) => i.kind === 'training').map((i) => i.seriesId)).size
   const health = !h.data ? '' : h.data.status === 'connected' ? 'Connected' : h.data.status === 'needs_reconnect' ? 'Reconnect' : 'Not connected'
   return (
     <Screen title="Settings" large>
       <Loaded query={s}>{(d) => (
         <>
+          <Group title="Training"><Row href="/settings/schedule" icon={<Tile><Repeat size={19} /></Tile>} title="Training schedule" value={!week ? '' : week.paused ? 'Paused' : activities ? `${activities} a week` : 'Not set up'} /></Group>
           <Group title="Health"><Row href="/settings/health" icon={<Tile><Sync size={19} /></Tile>} title="Google Health" value={health} /><Row href="/settings/scores" icon={<Tile><Pulse size={19} /></Tile>} title="Scores and sleep goal" value={formatMinutes(d.sleepGoalMin)} /></Group>
           <Group title="Logging"><Row href="/settings/categories" icon={<Tile><Tag size={19} /></Tile>} title="Activity categories" value={live && <span style={{ display: 'inline-flex', gap: 4, verticalAlign: 'middle' }}><span className="sr">{live.length}</span>{live.slice(0, 6).map((x) => <i key={x.id} className="dot" style={{ background: x.color }} />)}</span>} /><Row href="/settings/water" icon={<Tile><Drop size={18} /></Tile>} title="Water amounts" value={d.waterQuickAdd.length === 1 ? `${d.waterQuickAdd[0]} ml` : `${d.waterQuickAdd.length} buttons`} /></Group>
           <Group title="App and data" footer="The export is one JSON file with every workout, measurement and setting. Passwords and Google keys are not included.">

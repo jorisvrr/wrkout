@@ -6,17 +6,18 @@ import { api } from '@/lib/api'
 import { addDays, addMonths, diffDays, endOfMonth, formatDayMonth, formatMonth, formatShort, startOfMonth, startOfWeek, type Day } from '@/lib/dates'
 import { attachDrag, clamp, project, reduced, rubber, spring } from '@/lib/motion'
 import type { Plan } from '@/server/plans'
+import type { DayNote } from '@/server/schedule'
 import type { CalendarEntry, Category } from '@/server/training'
 import { describe, MonthGrid, monthRows, useByDay, useColors, weekOf, YearGrid, type ByDay, type Cats } from './calendar'
-import { Back, Flame, Next } from './icons'
+import { Back, Flame, Next, Repeat } from './icons'
 import { nav, useTabReset } from './nav'
 import { PlanRow } from './plans'
 import { usePrefill } from './train'
-import { GlassButton, Group, Loaded, Num, Screen, Segmented } from './ui'
+import { GlassButton, Group, Loaded, Num, Row, Screen, Segmented, Tile } from './ui'
 import { DaySheet } from './workout'
 
 type View = 'week' | 'month' | 'year'
-type Data = { today: Day; entries: CalendarEntry[]; plans: Plan[]; categories: Category[]; streak: { current: number; longest: number } }
+type Data = { today: Day; entries: CalendarEntry[]; plans: Plan[]; notes: DayNote[]; categories: Category[]; streak: { current: number; longest: number } }
 const span = (v: View, d: Day): [Day, Day] => (v === 'week' ? [startOfWeek(d), addDays(startOfWeek(d), 6)] : v === 'month' ? [startOfMonth(d), endOfMonth(d)] : [`${d.slice(0, 4)}-01-01`, `${d.slice(0, 4)}-12-31`])
 /** Periods are counted from today: 0 is now, -1 the one before. Planning reaches half a year ahead. */
 const AHEAD = { week: 26, month: 6, year: 1 }
@@ -100,25 +101,26 @@ function Pager({ view, now, index, setIndex, onSelect, onOpen, zoom }: { view: V
     </div>
   )
 }
-const NONE: CalendarEntry[] = [], NO_PLANS: Plan[] = [], NO_CATS: Category[] = []
+const NONE: CalendarEntry[] = [], NO_PLANS: Plan[] = [], NO_CATS: Category[] = [], NO_NOTES: DayNote[] = []
 function Leaf({ view, now, index, onSelect, onOpen }: { view: View; now: Day; index: number; onSelect: (d: Day) => void; onOpen: (d: Day) => void }) {
   const [from, to] = span(view, dayAt(view, now, index))
   const q = useCalendar(from, to)
   const byDay = useByDay(q.data?.entries ?? NONE, q.data?.plans ?? NO_PLANS), cats = useColors(q.data?.categories ?? NO_CATS)
   if (view === 'month') return <div style={{ minHeight: 25 + monthRows(from, to) * 54 }}><MonthGrid from={from} to={to} byDay={byDay} today={now} cats={cats} onSelect={onSelect} /></div>
   if (view === 'year') return <YearGrid year={Number(from.slice(0, 4))} byDay={byDay} today={now} cats={cats} onOpen={onOpen} />
-  return <Week from={from} now={now} byDay={byDay} cats={cats} onSelect={onSelect} />
+  return <Week from={from} now={now} byDay={byDay} notes={q.data?.notes ?? NO_NOTES} cats={cats} onSelect={onSelect} />
 }
-function Week({ from, now, byDay, cats, onSelect }: { from: Day; now: Day; byDay: ByDay; cats: Cats; onSelect: (d: Day) => void }) {
+function Week({ from, now, byDay, notes, cats, onSelect }: { from: Day; now: Day; byDay: ByDay; notes: DayNote[]; cats: Cats; onSelect: (d: Day) => void }) {
   return (
     <div className="week-list list">{weekOf(from).map((day) => {
-      const list = byDay.get(day)
+      const list = byDay.get(day), note = notes.filter((n) => n.localDate === day).map((n) => n.title).join(', ')
       return (
-        <button type="button" key={day} className={`row week-day${day === now ? ' today' : day > now ? ' later' : ''}`} aria-label={describe(day, list, now, cats)} aria-current={day === now ? 'date' : undefined} onClick={() => onSelect(day)}>
+        <button type="button" key={day} className={`row week-day${day === now ? ' today' : day > now ? ' later' : ''}`} aria-label={[describe(day, list, now, cats), note].filter(Boolean).join(', ')} aria-current={day === now ? 'date' : undefined} onClick={() => onSelect(day)}>
           <span className="when"><span>{formatShort(day).slice(0, 3)}</span><span className="date num">{Number(day.slice(8))}</span></span>
           <span className="acts">
-            {list?.map((e) => <span className="act" key={e.key}><i className={e.planned ? 'mark plan' : 'mark'} style={{ background: cats.get(e.categoryId)?.color }} /><span className="row-title">{e.title}</span>{e.planned && <span className="row-sub">{day < now ? 'Not done' : 'Planned'}</span>}</span>)}
-            {!list && <span className="row-title rest">{day > now ? 'Nothing planned' : day === now ? 'Nothing yet' : 'Rest'}</span>}
+            {list?.map((e) => <span className="act" key={e.key}><i className={e.planned ? 'mark plan' : 'mark'} style={{ background: cats.get(e.categoryId)?.color }} /><span className="row-title">{e.title}</span>{e.planned && <span className="row-sub">{[day < now ? 'Not done' : 'Planned', e.detail].filter(Boolean).join(' · ')}</span>}</span>)}
+            {note && <span className="row-title rest">{note}</span>}
+            {!list && !note && <span className="row-title rest">{day > now ? 'Nothing planned' : day === now ? 'Nothing yet' : 'Nothing logged'}</span>}
           </span>
         </button>
       )
@@ -129,12 +131,14 @@ function Week({ from, now, byDay, cats, onSelect }: { from: Day; now: Day; byDay
 /** What is coming, plus what was planned in the past two weeks and never happened, so it can be moved or removed. */
 function Upcoming({ now, cats }: { now: Day; cats: Cats }) {
   const q = usePrefill(), [all, setAll] = useState(false)
-  const list = q.data?.plans.filter((p) => p.localDate >= addDays(now, -14)) ?? []
+  // The schedule repeats without end: of its sessions the coming four weeks are enough, and a missed one only matters for a few days.
+  const list = q.data?.plans.filter((p) => p.localDate >= addDays(now, p.seriesId ? -3 : -14)) ?? []
   if (!q.data) return null
   return (
     <Group title="Planned" action={<button type="button" onClick={() => nav.choose(addDays(now, 1))}>Plan a workout</button>}>
       {list.length === 0 ? <p className="muted" style={{ padding: 'var(--pad)' }}>Nothing planned yet.</p> : (all ? list : list.slice(0, 6)).map((p) => <PlanRow key={p.id} p={p} cat={cats.get(p.categoryId)} today={now} />)}
       {!all && list.length > 6 && <button type="button" className="row accent" onClick={() => setAll(true)}><span className="row-title">Show all {list.length}</span></button>}
+      <Row href="/settings/schedule" icon={<Tile><Repeat size={19} /></Tile>} title="Training schedule" />
     </Group>
   )
 }

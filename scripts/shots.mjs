@@ -39,7 +39,7 @@ const all = [
   ['log-choose', '/log'], ['log-push', `/log?template=${push.id}`], ['log-set-menu', `/log?template=${push.id}`, tap(/set 1, options/)], ['log-run', `/log?category=${pre.categories.find((c) => c.name === 'Running').id}`],
   ['log-add-exercise', `/log?template=${push.id}`, tap('Add exercise')], ['log-cancel', `/log?template=${push.id}`, then((p) => p.getByLabel('Bench Press, set 1, reps').fill('9'), tap('Cancel'))], ['workout', `/workouts/${latest.id}`], ['template', `/templates/${push.id}`],
   ['settings', '/settings'], ['settings-categories', '/settings/categories'], ['settings-category-edit', '/settings/categories', tap(/^Running/)],
-  ['settings-scores', '/settings/scores'], ['settings-health', '/settings/health'], ['settings-health-setup', '/settings/health/setup'], ['settings-water', '/settings/water'], ['settings-access', '/settings/access'],
+  ['settings-schedule', '/settings/schedule'], ['settings-schedule-new', '/settings/schedule', tap(/^Add (an activity|to Monday)$/)], ['settings-scores', '/settings/scores'], ['settings-health', '/settings/health'], ['settings-health-setup', '/settings/health/setup'], ['settings-water', '/settings/water'], ['settings-access', '/settings/access'],
 ]
 const only = process.env.ONLY && new RegExp(process.env.ONLY), queue = all.filter(([n]) => !only || only.test(n))
 await Promise.all(Array.from({ length: 7 }, async () => { for (let s; (s = queue.shift());) await shot(...s).catch((e) => problems.push(`${s[0]}: ${e.message.slice(0, 300)}`)) }))

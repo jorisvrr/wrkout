@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { openEmbedded, type Db } from '../../src/db/client'
+import { ensureDefaults } from '../../src/db/defaults'
+import * as schema from '../../src/db/schema'
 
 process.env.HEALTH_TOKEN_KEY = randomBytes(32).toString('base64')
 process.env.GOOGLE_CLIENT_ID = 'test-client'
@@ -10,7 +12,7 @@ delete process.env.VERCEL
 
 /** A fresh in-memory Postgres with the real migrations, also used by the route handlers under test. */
 export async function freshDb(): Promise<Db> {
-  const { db } = await openEmbedded(null)
+  const db = process.env.TEST_PG ? await realDb(process.env.TEST_PG) : (await openEmbedded(null)).db
   ;(globalThis as Record<string, unknown>).__wrkoutDb = Promise.resolve(db)
   return db
 }
@@ -23,3 +25,14 @@ export function request(method: string, path: string, opts: { body?: unknown; co
 }
 export const args = <P>(params: P) => ({ params: Promise.resolve(params) })
 export const uuid = randomUUID
+
+/** The same tests on a real Postgres server, as in production: TEST_PG=postgres://user@localhost:5432 npm run test:db */
+async function realDb(server: string): Promise<Db> {
+  const { default: postgres } = await import('postgres'), { drizzle } = await import('drizzle-orm/postgres-js'), { migrate } = await import('drizzle-orm/postgres-js/migrator')
+  const name = `wrkout_test_${randomUUID().replaceAll('-', '')}`, quiet = { onnotice: () => undefined }, admin = postgres(`${server}/postgres`, quiet)
+  await admin.unsafe(`create database ${name}`); await admin.end()
+  const db = drizzle(postgres(`${server}/${name}`, { ...quiet, prepare: false, max: 5 }), { schema })
+  await migrate(db, { migrationsFolder: 'drizzle' })
+  await ensureDefaults(db as unknown as Db)
+  return db as unknown as Db
+}

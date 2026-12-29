@@ -11,7 +11,8 @@ export default defineConfig({
     { name: 'iphone', testMatch: /(mobile|screens)\.spec/, dependencies: ['setup'], use: { ...phone, browserName: 'webkit', viewport: { width: 402, height: 874 }, storageState: 'node_modules/.cache/e2e-auth.json' } },
     // Counts workouts, so nothing else may be logging at the same time.
     { name: 'iphone-plans', testMatch: /plans\.spec/, dependencies: ['iphone'], use: { ...phone, browserName: 'webkit', viewport: { width: 402, height: 874 }, storageState: 'node_modules/.cache/e2e-auth.json' } },
-    { name: 'iphone-access', testMatch: /access\.spec/, dependencies: ['iphone-plans', 'desktop-frame'], use: { ...phone, browserName: 'chromium', userAgent: devices['iPhone 15'].userAgent, viewport: { width: 402, height: 874 }, storageState: 'node_modules/.cache/e2e-auth.json' } },
+    { name: 'iphone-schedule', testMatch: /schedule\.spec/, dependencies: ['iphone-plans'], use: { ...phone, browserName: 'webkit', viewport: { width: 402, height: 874 }, storageState: 'node_modules/.cache/e2e-auth.json' } },
+    { name: 'iphone-access', testMatch: /access\.spec/, dependencies: ['iphone-schedule', 'desktop-frame'], use: { ...phone, browserName: 'chromium', userAgent: devices['iPhone 15'].userAgent, viewport: { width: 402, height: 874 }, storageState: 'node_modules/.cache/e2e-auth.json' } },
     { name: 'desktop-frame', testMatch: /frame\.spec/, dependencies: ['setup'], use: { ...devices['Desktop Chrome'], storageState: 'node_modules/.cache/e2e-auth.json' } },
   ],
   webServer: {
