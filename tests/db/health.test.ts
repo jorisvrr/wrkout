@@ -29,7 +29,7 @@ function google(over: { steps?: number; scope?: string; refresh?: () => Response
       return ok({ access_token: 'access-plain', expires_in: 3599, refresh_token: 'refresh-plain', scope: over.scope ?? [...Object.values(SCOPES), DEVICE_SCOPE].join(' ') })
     }
     if (flaky-- > 0) return ok({ error: { message: 'slow down' } }, 429)
-    if (url.pathname.endsWith('/pairedDevices')) return ok({ pairedDevices: [{ deviceVersion: 'Fitbit Air', deviceType: 'TRACKER', batteryLevel: 76, lastSyncTime: '2026-12-29T10:00:00Z', macAddress: 'AA:BB' }] })
+    if (url.pathname.endsWith('/pairedDevices')) return ok({ pairedDevices: [{ deviceVersion: 'MobileTrack', deviceType: 'TRACKER', batteryLevel: 100 }, { deviceVersion: 'Fitbit Air', deviceType: 'TRACKER', batteryLevel: 76, lastSyncTime: '2026-12-29T10:00:00Z', macAddress: 'AA:BB' }] })
     if (url.pathname.endsWith('/dataPoints')) return ok({ dataPoints: [{ dataSource: { platform: 'FITBIT', device: { manufacturer: 'Fitbit', displayName: 'Fitbit Air', formFactor: 'FITNESS_BAND' } } }] })
     const type = url.pathname.split('/dataTypes/')[1]!.split('/')[0]!
     const body = init?.body ? JSON.parse(String(init.body)) : null

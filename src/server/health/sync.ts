@@ -203,7 +203,8 @@ async function describeSources(db: Db, api: HealthClient, scopes: string[], now:
     await db.update(healthSyncState).set({ sourceCheckedAt: new Date(), ...(source ? { source } : {}) }).where(eq(healthSyncState.dataType, j.type))
   }
   const device = async () => {
-    const list = await api.devices(), d = list.find((x) => x.deviceType === 'TRACKER') ?? list[0]
+    // MobileTrack is the phone counting steps by itself. It is listed as a tracker too, but it is not the one that is worn.
+    const list = (await api.devices()).filter((x) => !/^mobile ?track$/i.test(x.deviceVersion ?? '')), d = list.find((x) => x.deviceType === 'TRACKER') ?? list[0]
     await db.update(healthConnection).set({ device: d ? { name: d.deviceVersion ?? 'Tracker', batteryLevel: d.batteryLevel ?? null, lastSyncTime: d.lastSyncTime ?? null } : null }).where(eq(healthConnection.provider, PROVIDER))
   }
   await Promise.allSettled([...due.map(read), ...(scopes.includes(DEVICE_SCOPE) ? [device()] : [])])
