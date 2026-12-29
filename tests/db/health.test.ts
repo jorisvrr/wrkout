@@ -5,7 +5,7 @@ import { healthConnection, healthDaily, healthHeartDay, healthHourly, healthSync
 import type { Db } from '../../src/db/client'
 import { addDays, startOfDayInstant, today, type Day } from '../../src/lib/dates'
 import * as callback from '../../src/app/api/v1/health/callback/route'
-import { authorizationUrl, completeAuthorization, deleteMeasurements, DEVICE_SCOPE, disconnect, SCOPES } from '../../src/server/health/google'
+import { appUrl, authorizationUrl, completeAuthorization, deleteMeasurements, DEVICE_SCOPE, disconnect, SCOPES } from '../../src/server/health/google'
 import { healthDetails, importHistory, mapSleep, requestHistory, sourceName, syncHealth } from '../../src/server/health/sync'
 import { todayView } from '../../src/server/today'
 import { freshDb, request } from './helpers'
@@ -195,4 +195,13 @@ test('deleting Google Health data removes every measurement and nothing else', a
   assert.equal((await db.select().from(waterEntries)).length, 1)
   await connect(db); assert.equal((await syncHealth(db)).status, 'synced', 'connecting again imports everything afresh')
   assert.equal((await db.select().from(sleepSessions)).length, 43)
+})
+
+test('the address for Google is right, however APP_URL was typed', () => {
+  const before = process.env.APP_URL
+  try {
+    for (const typed of ['https://w.example.app', 'https://w.example.app/', 'https://w.example.app/preview#/login', 'w.example.app', ' https://w.example.app/login ']) { process.env.APP_URL = typed; assert.equal(appUrl(), 'https://w.example.app', typed) }
+    process.env.APP_URL = 'http://localhost:3200'; assert.equal(appUrl(), 'http://localhost:3200')
+    delete process.env.APP_URL; process.env.VERCEL_PROJECT_PRODUCTION_URL = 'v.example.app'; assert.equal(appUrl(), 'https://v.example.app')
+  } finally { delete process.env.VERCEL_PROJECT_PRODUCTION_URL; if (before === undefined) delete process.env.APP_URL; else process.env.APP_URL = before }
 })

@@ -25,8 +25,14 @@ function client() {
   if (!id || !secret || !process.env.HEALTH_TOKEN_KEY) throw new HttpError(503, 'not_configured', 'Google Health is not set up on this server yet')
   return { id, secret }
 }
-/** The public address. On Vercel the production domain is known, so APP_URL is only needed for a domain of your own. */
-export const appUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3200')).replace(/\/$/, '')
+/**
+ * The public address. On Vercel the production domain is known, so APP_URL is only needed for a domain of your own.
+ * Only the origin counts: an address copied from the browser may end in a path or in #/login, and Google refuses that.
+ */
+export function appUrl() {
+  const set = (process.env.APP_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL || 'http://localhost:3200').trim()
+  return new URL(set.includes('://') ? set : `https://${set}`).origin
+}
 export const redirectUri = () => `${appUrl()}/api/v1/health/callback`
 
 /* ── OAuth ──────────────────────────────────────────────────────── */

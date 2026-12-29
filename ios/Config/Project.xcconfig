@@ -3,4 +3,4 @@ DEVELOPMENT_TEAM = 957598WC84
 BUNDLE_ID = com.jorisvrr.wrkout
 APP_GROUP = group.com.jorisvrr.wrkout
 // The host name of your own WRKOUT on the internet, without https://. Leave it empty to type the address in the app.
-WRKOUT_SERVER =
+WRKOUT_SERVER = wrkoutt.vercel.app
