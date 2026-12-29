@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+	<key>AppGroup</key><string>$(APP_GROUP)</string>
+	<!-- Plain http is allowed on your own network only. A cloud address must be https. -->
+	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+	<key>NSLocalNetworkUsageDescription</key><string>WRKOUT connects to your own server when it runs on this network.</string>
+	<key>NSFaceIDUsageDescription</key><string>Opens WRKOUT when you have switched on the Face ID lock.</string>
+	<!-- The address of your own WRKOUT, filled in on the connect screen. Set WRKOUT_SERVER in Project.xcconfig. -->
+	<key>WRKOUTServer</key><string>$(WRKOUT_SERVER)</string>
+	<key>UIBackgroundModes</key><array><string>fetch</string></array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(BUNDLE_ID).refresh</string></array>
+</dict></plist>

@@ -1,0 +1,22 @@
+import { expect, test } from '@playwright/test'
+test('first run: create the password, sign out, sign back in', async ({ page }) => {
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/login/)
+  await page.getByLabel('Password', { exact: true }).fill('a long password')
+  await page.getByLabel('Repeat password').fill('something else!')
+  await page.getByRole('button', { name: 'Create password' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'not the same' })).toBeVisible()
+  await page.getByLabel('Repeat password').fill('a long password')
+  await page.getByRole('button', { name: 'Create password' }).click()
+  // The sign-in page carries the WRKOUT heading too, so only the tab bar proves that we are in.
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  await expect(page.getByText('Connect Google Health to see your steps')).toBeVisible()
+  await page.goto('/settings/access')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByRole('button', { name: 'Sign out now' }).click()
+  await expect(page).toHaveURL(/\/login/)
+  await page.getByLabel('Password', { exact: true }).fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  await page.context().storageState({ path: 'node_modules/.cache/e2e-auth.json' })
+})
